@@ -1,0 +1,47 @@
+# --- Dependencies and build output ---
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# --- Environment and secrets ---
+.env
+.env.*
+!.env.example
+
+# --- Logs and OS noise ---
+*.log
+npm-debug.log*
+yarn-error.log*
+.DS_Store
+Thumbs.db
+
+# --- Editors / IDEs ---
+.idea/
+.vscode/
+.zed/
+*.swp
+*.swo
+.claude/
+CLAUDE.md
+.cursor/
+.cursorrules
+.cursorignore
+.cursorindexingignore
+.windsurf/
+.windsurfrules
+.aider*
+.clinerules
+.roo/
+.roomodes
+.continue/
+.codeium/
+.junie/
+.amazonq/
+.kiro/
+.gemini/
+GEMINI.md
+AGENTS.md
+.github/copilot-instructions.md
+.codegraph/

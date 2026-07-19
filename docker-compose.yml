@@ -1,0 +1,57 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: banners
+      POSTGRES_PASSWORD: banners
+      POSTGRES_DB: banners
+    # Host ports deliberately avoid the defaults (5432 / 6379 / 3000). Anyone
+    # doing this kind of work already has a Postgres and a Redis running, and
+    # a test project that squats on the standard ports is a nuisance. The 74xx
+    # block echoes the familiar numbers without colliding with them:
+    #   7432 → postgres, 7379 → redis, 7400 → app.
+    # Still overridable if even these are taken:
+    #   POSTGRES_HOST_PORT=17432 docker compose up
+    ports:
+      - '${POSTGRES_HOST_PORT:-7432}:5432'
+    volumes:
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U banners -d banners']
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  redis:
+    image: redis:7-alpine
+    command: ['redis-server', '--appendonly', 'no', '--save', '']
+    ports:
+      - '${REDIS_HOST_PORT:-7379}:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  app:
+    build: .
+    environment:
+      NODE_ENV: production
+      PORT: '7400'
+      # Service-to-service addresses stay on the standard ports — they resolve
+      # on the compose network, where nothing else is competing for them.
+      DATABASE_URL: postgres://banners:banners@postgres:5432/banners
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: dev-only-secret-change-me
+      RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-1000}
+    ports:
+      - '${APP_HOST_PORT:-7400}:7400'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  pgdata:
