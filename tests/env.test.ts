@@ -10,7 +10,7 @@ describe('loadEnv', () => {
   it('applies defaults for everything optional', () => {
     const env = loadEnv(VALID);
 
-    expect(env.PORT).toBe(3000);
+    expect(env.PORT).toBe(7400);
     expect(env.L2_TTL_SECONDS).toBe(60);
     expect(env.NODE_ENV).toBe('development');
   });

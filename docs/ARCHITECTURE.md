@@ -10,6 +10,8 @@ The load is not the interesting part. The interesting part is the shape of the
 data:
 
 - The response is **identical for every caller**. There is no personalisation.
+  (`?limit=` trims the tail of the same list; the CDN keys on the full URL
+  including query string, so variants stay separately cacheable.)
 - It changes **rarely** — a marketing manager edits a campaign a few times a
   day.
 - It is read **~10^8 times** between two consecutive writes.
@@ -198,9 +200,17 @@ stateDiagram-v2
 ```
 
 **Fail-open.** Redis is an optimisation, never a dependency. Every cache
-operation is wrapped so an error is logged and converted to a cache miss. A
-dead Redis degrades the service to "Postgres-only, slower" rather than taking
-it down.
+read/write goes through `ResilientCache`, which converts an error into a cache
+miss. A dead Redis degrades the service to "Postgres-only, slower" rather than
+taking it down.
+
+Two deliberate scope limits on that sentence. The Pub/Sub publish does **not**
+go through the wrapper — it is caught locally in `BannerInvalidator`, so a
+publish failure never trips the breaker; losing it costs convergence time, not
+correctness. And once the circuit is open, the per-request skip is logged at
+`debug`, not `error`: at 5000 req/s an outage would otherwise generate a log
+line per request and bury its own cause. The outage stays visible through
+`banner_cache_errors_total` and the breaker-state gauge.
 
 The trade-off is explicit: a read error becomes indistinguishable from a miss.
 That is correct here (worst case: we query Postgres) but would be wrong for a
@@ -238,8 +248,12 @@ Averages hide exactly the failures that matter — measure percentiles.
 | DB pool active/idle           | Pool exhaustion looks like slowness from the outside                                                                                                    |
 | Collapsed request count       | Direct evidence the collapsing is working                                                                                                               |
 
-Exposed at `/metrics` (Prometheus). Stack: `prom-client` → Prometheus →
-Grafana, with OpenTelemetry for distributed traces.
+Exposed at `/metrics` (Prometheus), all of it implemented here.
+
+The proposed production stack is `prom-client` → Prometheus → Grafana. Adding
+OpenTelemetry for distributed traces is the natural next step and is **not**
+implemented in this exercise — request correlation currently stops at the
+`x-request-id` propagated into every log line.
 
 The alert that matters is not "latency > 500 ms" — it is **cache hit ratio
 dropping**, which precedes the latency symptom.
@@ -248,8 +262,15 @@ dropping**, which precedes the latency symptom.
 
 ## Layering
 
-Dependency arrows point one way only. `BannerService` imports neither `pg` nor
-`ioredis` — only interfaces from `ports/`.
+`BannerService` imports neither `pg` nor `ioredis` — only interfaces from
+`ports/`. `new Pool()` and `new Redis()` appear in `container.ts` and nowhere
+else.
+
+One edge deviates from a strict downward-only rule: `ResilientCache`
+(an adapter) imports `CircuitBreaker` from `services/`. The breaker is a
+dependency-free resilience primitive rather than a domain service, so this is
+a shared utility rather than a layering inversion — but it is a real edge and
+the diagram below draws it.
 
 ```mermaid
 flowchart TD

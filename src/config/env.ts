@@ -7,7 +7,9 @@ const envSchema = z.object({
   NODE_ENV: z
     .enum(['development', 'test', 'production'])
     .default('development'),
-  PORT: numberFromEnv(3000),
+  // 7400 rather than 3000: nothing in this project should bind a port that
+  // another local stack is likely to already own.
+  PORT: numberFromEnv(7400),
   HOST: z.string().default('0.0.0.0'),
   LOG_LEVEL: z
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace'])

@@ -43,6 +43,8 @@ export const createApplication = async (): Promise<Application> => {
     logger.error({ err: error.message }, 'idle postgres client errored');
   });
 
+  metrics.registerPoolCollector(pool);
+
   const repository = new PostgresBannerRepository(pool);
 
   const redisOptions = {

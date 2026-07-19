@@ -14,6 +14,13 @@ const CIRCUIT_STATE_VALUE: Record<CircuitState, number> = {
   OPEN: 2,
 };
 
+/** Structural, so this module never imports `pg`. */
+export interface PoolStats {
+  readonly totalCount: number;
+  readonly idleCount: number;
+  readonly waitingCount: number;
+}
+
 /** Owns its registry — a shared global one makes tests fight over names. */
 export class PrometheusMetrics implements IMetrics {
   readonly registry = new Registry();
@@ -95,6 +102,26 @@ export class PrometheusMetrics implements IMetrics {
 
   recordCircuitState(name: string, state: CircuitState): void {
     this.circuit.set({ name }, CIRCUIT_STATE_VALUE[state]);
+  }
+
+  /**
+   * Sampled at scrape time rather than pushed: pool counters are already
+   * maintained by `pg`, so mirroring every change would be pure overhead.
+   * `waiting > 0` is the signal that matters — it means requests are queued
+   * on a connection, which looks like plain slowness from the outside.
+   */
+  registerPoolCollector(pool: PoolStats): void {
+    new Gauge({
+      name: 'db_pool_connections',
+      help: 'Postgres pool connections by state',
+      labelNames: ['state'] as const,
+      registers: [this.registry],
+      collect(): void {
+        this.set({ state: 'total' }, pool.totalCount);
+        this.set({ state: 'idle' }, pool.idleCount);
+        this.set({ state: 'waiting' }, pool.waitingCount);
+      },
+    });
   }
 
   async render(): Promise<string> {

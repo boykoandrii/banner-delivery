@@ -351,3 +351,20 @@ describe('operational endpoints', () => {
     );
   });
 });
+
+describe('database pool metrics', () => {
+  it('exposes pool gauges sampled at scrape time', async () => {
+    const metrics = new PrometheusMetrics();
+    metrics.registerPoolCollector({
+      totalCount: 7,
+      idleCount: 5,
+      waitingCount: 2,
+    });
+
+    const rendered = await metrics.render();
+
+    expect(rendered).toContain('db_pool_connections{state="total"} 7');
+    expect(rendered).toContain('db_pool_connections{state="idle"} 5');
+    expect(rendered).toContain('db_pool_connections{state="waiting"} 2');
+  });
+});
